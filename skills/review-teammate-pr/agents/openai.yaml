@@ -1,4 +1,4 @@
 interface:
   display_name: "Review Teammate PR"
-  short_description: "Council-review a colleague's PR, then post one combined review"
-  default_prompt: "Use $review-teammate-pr to review this PR with a council of models and post comments or approve."
+  short_description: "Review a colleague's PR read-only, then post one combined review"
+  default_prompt: "Use $review-teammate-pr to review this PR and post comments or approve."
