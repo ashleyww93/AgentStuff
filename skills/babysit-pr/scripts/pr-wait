@@ -2,6 +2,7 @@
 """pr-wait: watch one GitHub pull request and print one line per real event.
 
   pr-wait <pr> [--repo owner/name] [--until green|ready|any-change] [--interval 20]
+         [--gating-bots NAMES] [--advisory-bots NAMES]
 
 <pr> is a PR number or PR URL. Without --repo, the repo comes from the URL or
 from the current checkout. Stdout carries only events, one line each, so a
@@ -11,15 +12,21 @@ Progress and errors that do not end the run go to stderr.
 --until
   green       required checks passed on the current head (every CI check when
               the base branch requires none)
-  ready       green, CodeRabbit reviewed the current head, and no review
-              thread is unresolved (default)
+  ready       green, every gating bot reviewed the current head, and no
+              review thread is unresolved (default)
   any-change  stop after the first poll that prints an event
+
+--gating-bots, --advisory-bots
+  Comma-separated review bots, matched as lowercase substrings of logins and
+  check names ("coderabbit" matches coderabbitai[bot]). `ready` waits for
+  every gating bot. An advisory bot is reported but never waited on. An
+  empty value means none. Defaults: gating "coderabbit", advisory none.
 
 Exit codes
   0  the --until condition is met, or the PR merged
   1  the condition cannot be met without action: a required check failed, the
      branch conflicts with its base, the PR closed, `ready` is blocked by
-     unresolved threads or a BEHIND branch, CodeRabbit skipped the head
+     unresolved threads or a BEHIND branch, a gating bot skipped the head
      while checks are green (request a review), or GitHub stayed unreachable
   2  bad arguments, unknown PR, or another pr-wait already watches this PR
 
@@ -28,7 +35,8 @@ Events
   - all checks finished on the head (one summary line)
   - a new comment, review, thread, or thread reply from someone other than the
     PR author or the gh user
-  - CodeRabbit finished on the head, or its summary changed after that
+  - a review bot finished on the head, or a gating bot's summary changed
+    after that
   - the base branch moved and the new commits touch files in this PR
   - merge state became BEHIND or DIRTY
   - the PR merged or closed
@@ -59,8 +67,9 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NoReturn
 
-GATING_BOTS = ("coderabbit",)
-ADVISORY_BOTS = ()
+# Defaults. --gating-bots and --advisory-bots replace them.
+GATING_BOTS: tuple[str, ...] = ("coderabbit",)
+ADVISORY_BOTS: tuple[str, ...] = ()
 # A comment that asks CodeRabbit to look at the head when its automatic reviews are off.
 REVIEW_REQUEST = re.compile(r"@coderabbitai\s+(full\s+review|review|approve)\b", re.IGNORECASE)
 # CI and deploy bots report through checks. Their PR comments are status reports.
@@ -434,7 +443,7 @@ class Watcher:
                     since = max(c.get("completedAt") or "" for c in own_checks.values())
                     if any(REVIEW_REQUEST.search(c["body"]) and c.get("createdAt", "") > since for c in comments):
                         buckets, skip = {"pending"}, False
-                if skip and not on_head:
+                if skip and not on_head and bot in GATING_BOTS:
                     skipped.append(bot)
                 done = on_head or ("pending" not in buckets and not skip)
             else:
@@ -518,12 +527,12 @@ class Watcher:
             if green and self.until == "green":
                 self.reported.add(checks_key)
                 self.finish(0, [f"green on {short}: {summary}{self.behind(base, base_oid, head)}"])
-            # ready waits for CodeRabbit. With its automatic reviews off, it only
-            # reviews when asked, so hand back once CI is green.
-            if green and skipped and not reviewed and self.until == "ready":
+            # ready waits for every gating bot. A bot with automatic reviews off
+            # only reviews when asked, so hand back once CI is green.
+            if green and skipped and self.until == "ready":
                 self.reported.add(checks_key)
-                self.finish(1, [f"{', '.join(skipped)} skipped {short} because automatic reviews are off; CI is green, so comment `@coderabbitai review` and watch again"])
-            if green and reviewed:
+                self.finish(1, [f"{', '.join(skipped)} skipped {short} because automatic reviews are off; CI is green, so ask for a review (CodeRabbit: comment `@coderabbitai review`) and watch again"])
+            if green and all(bot in reviewed for bot in GATING_BOTS):
                 if unresolved:
                     self.finish(1, [f"blocked by {len(unresolved)} unresolved threads on {short}: {' '.join(unresolved)}"])
                 if merge_state == "BEHIND":
@@ -556,13 +565,28 @@ class Watcher:
             time.sleep(self.interval)
 
 
+def bot_list(raw: str) -> tuple[str, ...]:
+    """Parse a comma-separated bot list. An empty string means no bots."""
+    return tuple(dict.fromkeys(name.strip().lower() for name in raw.split(",") if name.strip()))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="pr-wait", description="Watch a GitHub PR and print one line per real event.")
     parser.add_argument("pr", nargs="?", help="PR number or URL")
     parser.add_argument("--repo", help="owner/name (default: from the URL or the current checkout)")
     parser.add_argument("--until", choices=("green", "ready", "any-change"), default="ready")
     parser.add_argument("--interval", type=int, default=20, help="seconds between polls (default 20, min 5)")
+    parser.add_argument("--gating-bots", metavar="NAMES", help='comma-separated bots `ready` waits for (default "coderabbit")')
+    parser.add_argument("--advisory-bots", metavar="NAMES", help="comma-separated bots to report but not wait for (default none)")
     args = parser.parse_args()
+    global GATING_BOTS, ADVISORY_BOTS
+    if args.gating_bots is not None:
+        GATING_BOTS = bot_list(args.gating_bots)
+    if args.advisory_bots is not None:
+        ADVISORY_BOTS = bot_list(args.advisory_bots)
+    both = sorted(set(GATING_BOTS) & set(ADVISORY_BOTS))
+    if both:
+        fail(f"{', '.join(both)} cannot be both gating and advisory")
     repo, pr = parse_target(args.pr, args.repo)
     _lock = lock(repo, pr)
     Watcher(repo, pr, args.until, max(args.interval, 5)).run()

@@ -46,6 +46,10 @@ After that, run `update-agentstuff` (above) to pick up new or changed skills. It
 Optional. A repo can set defaults for the skills in `.agentstuff.yml` at its root, with one section per skill:
 
 ```yaml
+babysit-pr:
+  gating_bots: [coderabbit]
+  advisory_bots: []
+
 council:
   reviewers: [Claude Opus, GPT Sol]
 
@@ -59,6 +63,8 @@ prod-triage:
 
 | Section | Key | Meaning |
 |---|---|---|
+| `babysit-pr` | `gating_bots` | Review bots that must review the head before the PR is ready. Default `[coderabbit]`. |
+| `babysit-pr` | `advisory_bots` | Review bots to read but never wait for. Default none. |
 | `council` | `reviewers` | The models to use as council members. |
 | `review-teammate-pr` | `reviewers` | The models that review the PR. |
 | `prod-triage` | `peer` | The peer model. |

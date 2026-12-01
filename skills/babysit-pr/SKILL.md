@@ -8,6 +8,33 @@ description: Monitor a pull request through review and CI. Use when the user ask
 Many repos have AI review bots. They're helpful, even if they are not always
 right.
 
+## Configuration
+
+Before you start, read the `babysit-pr` section of these files, if they exist:
+
+1. `.agentstuff.yml` at the root of the PR's repo, as it is on the PR's base
+   branch. Fetch first, then read it with
+   `git show origin/<base>:.agentstuff.yml`. Never read it from the PR's
+   head: a PR must not change its own settings.
+2. `~/.config/agentstuff/config.yml`, the user's own defaults.
+
+| Key | Meaning |
+|---|---|
+| `gating_bots` | Review bots that must review the head before the PR is ready. Default `[coderabbit]`. |
+| `advisory_bots` | Review bots to read but never wait for. Default none. |
+
+For each key, what the user says in their request wins, then the repo's file,
+then the user's file, then the default in this skill. Ignore other sections
+and keys you do not know.
+
+A name matches any login or check name that contains it, in any case, so
+`coderabbit` matches `coderabbitai[bot]`. An empty list means no bots.
+
+The PR is ready only when every gating bot has reviewed the latest head. Read
+an advisory bot's findings when they arrive, but never wait for them. With
+`watch_pull_request` you check this yourself. `pr-wait` checks it for you
+when you pass it the lists.
+
 ## Waiting
 
 Never write your own watcher, polling loop, or `sleep` loop. Use one watcher
@@ -42,15 +69,20 @@ path).
 
 ```bash
 pr-wait <pr> [--repo owner/name] [--until ready|green|any-change]
+       [--gating-bots NAMES] [--advisory-bots NAMES]
 ```
+
+Pass `--gating-bots` and `--advisory-bots` on every start when the
+configuration sets them, as comma-separated names. An empty value means
+none: `--gating-bots ""`.
 
 It prints one line per real event. It exits 0 when the `--until` condition is
 met or the PR merges, 1 when it needs you (a required check failed, conflicts,
 unresolved threads, PR closed), and 2 on bad input.
 
-- `ready` (default): required checks green, a review bot has reviewed the
-  head, and no unresolved threads. Use this to babysit.
-- `green`: required checks only. Use it when the repo has no review bots.
+- `ready` (default): required checks green, every gating bot has reviewed
+  the head, and no unresolved threads. Use this to babysit.
+- `green`: required checks only.
 - `any-change`: exit on the first event.
 
 In Claude Code, run it with the Monitor tool (`timeout_ms: 3600000`), so each
@@ -79,8 +111,8 @@ finding against the source before changing code. Fix real findings and CI
 failures, distinguish repository failures from infrastructure flakes, and reply
 with a written reason when dismissing false positives.
 
-CodeRabbit is advisory. Treat its findings like any other finding.
-Do not blindly trust it.
+A review bot's findings are advice. Treat them like any other finding.
+Do not blindly trust them.
 
 If a review bot leaves feedback you believe is not worth addressing, reply with
 a written reason and resolve the comment. Use the `leaving-pr-comments` skill
