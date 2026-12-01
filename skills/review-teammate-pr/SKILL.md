@@ -69,12 +69,19 @@ Give each reviewer the same brief:
 - skip PR format, the title, and commit messages, because you handle those;
 - for each finding, return the file and line, what fails, how they
   reproduced it, the smallest fix, and whether it blocks merging. Ask them to
-  end with an overall verdict.
+  end with an overall verdict;
+- before they report, delete every checkout, worktree, and temporary file they
+  created for the review, and name any they could not delete.
 
 ## 3. Wait for every reviewer
 
 Take no GitHub action until every reviewer has finished. While you wait, do
 your own review and start verifying findings as they arrive.
+
+Your own pass is there so you can judge the reviewers' findings. It does not
+outrank them. A finding you missed is no weaker for that, and "I found
+nothing" is not a reason to reject one. Check it against the code like any
+other.
 
 If a reviewer fails, retry it once. If it fails again, tell the user and ask
 whether to go ahead without it.
@@ -108,6 +115,12 @@ Write the review in one voice, with no attribution to reviewers. Use the
 `leaving-pr-comments` skill for every comment and review body. Skip praise,
 restating the diff, and nits a linter would catch.
 
+## Clean up
+
+After posting, delete your disposable checkout. Then check that each reviewer
+deleted theirs, and delete any that are left. Only remove checkouts made for
+this review. Leave the user's own worktrees alone.
+
 ## Recheck
 
 "Recheck", "check again", and "same rules" mean a new round on the new head,
@@ -123,5 +136,5 @@ under the original instructions and with the same reviewers.
 
 Lead with the decision and its link: approved, or comments posted. Then give
 the head SHA and a table of every finding: which reviewers raised it, whether
-you kept or rejected it, and why. End with what you ran and what you could not
-verify.
+you kept or rejected it, and why. End with what you ran, what you could not
+verify, and any review checkout you could not delete.
