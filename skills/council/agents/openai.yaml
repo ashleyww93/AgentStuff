@@ -1,0 +1,4 @@
+interface:
+  display_name: "Council"
+  short_description: "Get models from different providers to review until they agree"
+  default_prompt: "Use $council to review this work with models from different providers."

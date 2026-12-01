@@ -1,0 +1,4 @@
+interface:
+  display_name: "External Reply"
+  short_description: "Draft a reply to a customer or partner from verified answers"
+  default_prompt: "Use $external-reply to draft a response to this email. Do not send it."

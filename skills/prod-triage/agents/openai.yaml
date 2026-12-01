@@ -1,0 +1,4 @@
+interface:
+  display_name: "Prod Triage"
+  short_description: "Find real production errors and fix them with a peer model"
+  default_prompt: "Use $prod-triage to check production for new issues and fix any real ones."
