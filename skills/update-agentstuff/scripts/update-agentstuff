@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""update-agentstuff: pull the AgentStuff repo and install its skills.
+
+  update-agentstuff [--dry-run] [--force NAME ...]
+
+The repo lives in $AGENTSTUFF_DIR (default ~/.agentstuff). It is cloned on the
+first run and fast-forwarded after that. Every skill under skills/ is then
+copied into the skill folder of each agent installed on this machine:
+$CLAUDE_CONFIG_DIR/skills for Claude Code (default ~/.claude/skills) and
+$CODEX_HOME/skills for Codex (default ~/.codex/skills). Those are the same
+variables the agents themselves read, so a custom Codex or Claude home is
+followed.
+
+Each installed skill gets a .agentstuff marker naming the commit it came from.
+The marker is how later runs know which skills they own:
+  - a skill new to the repo is installed;
+  - a skill that changed in the repo replaces the installed copy;
+  - a marked skill that left the repo is removed;
+  - a skill folder without a marker belongs to someone else. If its contents
+    already match the repo it is adopted. Otherwise it is left alone and
+    reported, unless named with --force.
+
+Exit codes: 0 done, 1 something was skipped or failed, 2 the repo could not be
+updated (local changes, diverged history, or no network).
+"""
+
+from __future__ import annotations
+
+import argparse
+import filecmp
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+REPO_URL = "https://github.com/ashleyww93/AgentStuff.git"
+MARKER = ".agentstuff"
+IGNORED = {MARKER, "__pycache__", ".DS_Store"}
+AGENTS = {
+    "Claude Code": Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser(),
+    "Codex": Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser(),
+}
+
+
+def git(repo: Path, *args: str) -> str:
+    proc = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)}: {proc.stderr.strip() or proc.stdout.strip()}")
+    return proc.stdout.strip()
+
+
+def update_repo(repo: Path, dry_run: bool) -> tuple[str | None, str]:
+    """Clone or fast-forward the repo. Returns (old commit, new commit)."""
+    if not (repo / ".git").exists():
+        if dry_run:
+            sys.exit(f"would clone {REPO_URL} into {repo}; run without --dry-run to clone it first")
+        repo.parent.mkdir(parents=True, exist_ok=True)
+        proc = subprocess.run(["git", "clone", "--quiet", REPO_URL, str(repo)], capture_output=True, text=True)
+        if proc.returncode != 0:
+            sys.exit(f"clone failed: {proc.stderr.strip()}")
+        return None, git(repo, "rev-parse", "HEAD")
+
+    remote = git(repo, "remote", "get-url", "origin")
+    if "ashleyww93/agentstuff" not in remote.lower():
+        raise RuntimeError(f"{repo} is not an AgentStuff clone (origin is {remote})")
+    if git(repo, "status", "--porcelain"):
+        raise RuntimeError(f"{repo} has local changes; commit or discard them first")
+    old = git(repo, "rev-parse", "HEAD")
+    git(repo, "fetch", "--quiet", "origin")
+    try:
+        branch = git(repo, "rev-parse", "--abbrev-ref", "origin/HEAD").split("/", 1)[1]
+    except RuntimeError:
+        branch = "main"
+    if git(repo, "rev-parse", "--abbrev-ref", "HEAD") != branch:
+        raise RuntimeError(f"{repo} is not on {branch}")
+    if not dry_run:
+        git(repo, "merge", "--ff-only", "--quiet", f"origin/{branch}")
+    return old, git(repo, "rev-parse", "HEAD" if not dry_run else f"origin/{branch}")
+
+
+def same_tree(a: Path, b: Path) -> bool:
+    """True when two skill folders hold the same files, contents and modes."""
+    cmp = filecmp.dircmp(a, b, ignore=list(IGNORED))
+    if cmp.left_only or cmp.right_only or cmp.funny_files:
+        return False
+    for name in cmp.common_files:
+        fa, fb = a / name, b / name
+        if not filecmp.cmp(fa, fb, shallow=False) or os.access(fa, os.X_OK) != os.access(fb, os.X_OK):
+            return False
+    return all(same_tree(a / d, b / d) for d in cmp.common_dirs)
+
+
+def install(src: Path, dest: Path, commit: str) -> None:
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(src, dest, ignore=shutil.ignore_patterns(*IGNORED))
+    (dest / MARKER).write_text(f"{commit}\n")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="update-agentstuff", description="Pull AgentStuff and install its skills.")
+    parser.add_argument("--dry-run", action="store_true", help="report what would change without changing anything")
+    parser.add_argument("--force", nargs="*", default=[], metavar="NAME", help="replace these unmarked skills anyway")
+    args = parser.parse_args()
+
+    repo = Path(os.environ.get("AGENTSTUFF_DIR", Path.home() / ".agentstuff")).expanduser()
+    try:
+        old, new = update_repo(repo, args.dry_run)
+    except RuntimeError as error:
+        print(f"repo not updated: {error}", file=sys.stderr)
+        return 2
+
+    if old is None:
+        print(f"repo: cloned {REPO_URL} at {new[:7]} into {repo}")
+    elif old == new:
+        print(f"repo: already up to date at {new[:7]}")
+    else:
+        log = git(repo, "log", "--oneline", f"{old}..{new}")
+        print(f"repo: {old[:7]} -> {new[:7]}{' (dry run, not pulled)' if args.dry_run else ''}")
+        for line in log.splitlines():
+            print(f"  {line}")
+    root = repo
+    if args.dry_run and old != new:
+        # Compare against the incoming commit without touching the checkout.
+        root = Path(tempfile.mkdtemp(prefix="agentstuff-"))
+        archive = subprocess.run(["git", "-C", str(repo), "archive", new, "skills"], capture_output=True, check=True)
+        archive_path = root / "skills.tar"
+        archive_path.write_bytes(archive.stdout)
+        with tarfile.open(archive_path) as tar:
+            tar.extractall(root)
+
+    skills = {p.name: p for p in sorted((root / "skills").iterdir()) if (p / "SKILL.md").is_file()}
+    prefix = "would " if args.dry_run else ""
+    problems = 0
+    agents = {name: home / "skills" for name, home in AGENTS.items() if home.is_dir()}
+    if not agents:
+        homes = " or ".join(str(home) for home in AGENTS.values())
+        print(f"no agents found: neither {homes} exists (is the drive mounted?)", file=sys.stderr)
+        return 1
+
+    for agent, target in agents.items():
+        print(f"\n{agent} ({target}):")
+        if not args.dry_run:
+            target.mkdir(parents=True, exist_ok=True)
+        for name, src in skills.items():
+            dest = target / name
+            ours = (dest / MARKER).is_file()
+            try:
+                if not dest.exists():
+                    print(f"  {prefix}install  {name}")
+                    if not args.dry_run:
+                        install(src, dest, new)
+                elif same_tree(src, dest):
+                    print(f"  {prefix}adopt    {name} (matches the repo)" if not ours else f"  unchanged {name}")
+                    if not args.dry_run:
+                        (dest / MARKER).write_text(f"{new}\n")
+                elif ours or name in args.force:
+                    print(f"  {prefix}update   {name}")
+                    if not args.dry_run:
+                        install(src, dest, new)
+                else:
+                    problems += 1
+                    print(f"  skip     {name}: a different skill with this name is already installed; rerun with --force {name} to replace it")
+            except OSError as error:
+                problems += 1
+                print(f"  failed   {name}: {error}")
+        if target.is_dir():
+            for dest in sorted(target.iterdir()):
+                if dest.is_dir() and (dest / MARKER).is_file() and dest.name not in skills:
+                    print(f"  {prefix}remove   {dest.name} (no longer in the repo)")
+                    if not args.dry_run:
+                        shutil.rmtree(dest)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
