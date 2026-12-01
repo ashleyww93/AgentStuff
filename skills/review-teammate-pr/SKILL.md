@@ -1,74 +1,112 @@
 ---
 name: review-teammate-pr
 description: >-
-  Review a pull request someone else wrote, then post comments or approve.
-  Use when the user says "review <PR>", or asks to recheck, check again, or
-  re-review a teammate's PR.
+  Review a pull request someone else wrote with a council of models, then post
+  one combined review: comments or approval. Use when the user says "review
+  <PR>", or asks to recheck, check again, or re-review a teammate's PR.
 ---
 
 # Review Teammate PR
 
 The user wants a decision on someone else's PR: comments where it is wrong,
-approval where it is right. Post that decision on GitHub yourself unless the
-user says otherwise. Never merge, close, or push to the author's branch.
+approval where it is right. Several models review it. You decide what is true
+and post one review. Post it on GitHub yourself unless the user says otherwise.
+Never merge, close, or push to the author's branch.
 
-## Review behaviour, not presentation
+The burden of truth is yours. A finding goes in the review only if you verified
+it against the code. A finding does not become true because several delegates
+agree, and it is not false because only one delegate raised it.
 
-Never comment on, or withhold approval over, the PR title, description,
-template sections, screenshots, or commit messages. This overrides any repo
-template, contributing guide, or other skill that asks for them.
-
-Judge the PR on:
-
-- what it changes at the current head, traced through the code it touches;
-- the linked ticket's acceptance criteria, when you can read the ticket. If you
-  cannot, say so in your report and carry on;
-- the conventions of the area it touches.
-
-## Review
+## 1. Prepare
 
 1. Record the head SHA, base, checks, mergeability, and existing reviews and
    threads. Read the whole diff at the head.
-2. Read the existing threads first. Do not repeat a point a person or bot
-   already raised. Do not reopen a point the author answered, unless the
-   answer is wrong.
-3. Check out the head in a disposable worktree and run the focused tests for
-   the touched areas.
-4. Reproduce every finding before you post it, with a failing test, a probe,
-   or an exact trace through the code. Drop what you cannot reproduce, or post
-   it as a question and say it is unverified.
-5. Right before posting, check the head has not moved. If it has, review the
-   new commits first.
+2. Read the linked ticket's acceptance criteria, if you can. If you cannot,
+   say so in your report and carry on.
+3. Check the PR template yourself. Delegates do not judge format.
+   - Look on the base branch for `pull_request_template.md` in `.github/`, the
+     repo root, or `docs/`, or a `PULL_REQUEST_TEMPLATE/` folder in one of
+     those. If the repo has none, check the owner's `.github` repo, which can
+     supply an organization-wide default.
+   - **Template found:** compare the PR description with it. Each required
+     section that is missing, or left as placeholder text, is a finding. Do
+     not judge the quality of the writing.
+   - **No template:** never comment on, or withhold approval over, the title,
+     description, template sections, screenshots, or commit messages.
 
-If the user names a second model, get its independent review. Check its
-findings against the code yourself, and post or approve only what you both
-agree on.
+## 2. Convene the reviewers
 
-If rounds of bot fixes have grown the PR well past its ticket, say so.
+Start the delegates in parallel, as the `council` skill picks them: one strong
+model from each of up to three different providers (at least two), at high
+reasoning effort. If the user names reviewers, use those. In T3 Code, use
+`orchestrator_capabilities` to resolve the models, then start one
+`delegate_task` per model. Elsewhere, use the harness's subagent tools. If you
+cannot reach two providers, or a named reviewer is unavailable, tell the user
+rather than substituting one.
 
-## Post
+Give each delegate the same brief:
 
-- **Blocking findings:** one review with inline comments on the exact lines.
-  Each says what fails, how you reproduced it, and the smallest fix you see.
-  Withhold approval.
+- the PR URL, head SHA, base, and ticket criteria;
+- the existing threads, so they do not repeat points already raised or
+  answered;
+- read-only access. They must not post to GitHub, push, or edit files;
+- skip PR format, the title, and commit messages, because you handle those;
+- for each finding, return the file and line, what fails, how they
+  reproduced it, the smallest fix, and whether it blocks merging. Ask them to
+  end with an overall verdict.
+
+## 3. Wait for every reviewer
+
+Take no GitHub action until every delegate has finished. While you wait, do
+your own review and start verifying findings as they arrive. Do not edit files
+in a checkout a delegate is still reading.
+
+If a delegate fails, retry it once. If it fails again, tell the user and ask
+whether to go ahead without it.
+
+## 4. Decide
+
+Check every finding against the code at the head, whichever delegate it came
+from, and include your own:
+
+- Reproduce it with a failing test, a probe, or an exact trace through the code.
+- **Keep** what you reproduced. Merge duplicates into one finding.
+- **Reject** what you could not reproduce, or what is wrong. Record why.
+- Set each finding's severity yourself. A delegate's label is only a
+  suggestion.
+- Drop points that existing threads already cover.
+- If rounds of bot fixes have grown the PR well past its ticket, say so.
+
+Right before posting, check that the head has not moved. If it has, review the
+new commits and send them to the council again.
+
+## 5. Post one review
+
+- **Blocking findings,** including template gaps: one review, with inline
+  comments on the exact lines. Each comment says what fails, how it was
+  reproduced, and the smallest fix. Withhold approval.
 - **Only non-blocking findings:** approve, and list them as non-blocking
   follow-ups.
-- **No findings:** approve with a short note of what you verified.
+- **No findings:** approve with a short note of what was verified.
 
-Use the `leaving-pr-comments` skill for every comment and review body. Skip
-praise, restating the diff, and nits a linter would catch.
+Write the review in one voice, with no attribution to delegates. Use the
+`leaving-pr-comments` skill for every comment and review body. Skip praise,
+restating the diff, and nits a linter would catch.
 
 ## Recheck
 
-"Recheck", "check again", and "same rules" mean a fresh review of the new
-head under the original instructions, including any second model.
+"Recheck", "check again", and "same rules" mean a new round on the new head,
+under the original instructions and with the same council.
 
-- Review the whole new head, not only your earlier comments.
-- For each earlier finding, rerun its reproduction. Resolve your thread when it
-  is fixed. Reply with what is still wrong when it is not.
+- Brief the delegates on the whole new head, together with your earlier
+  findings.
+- Rerun each earlier finding's reproduction yourself. Resolve your thread
+  when it is fixed. Reply with what is still wrong when it is not.
 - Approve once nothing blocking remains.
 
 ## Report
 
 Lead with the decision and its link: approved, or comments posted. Then give
-the head SHA, the findings, what you ran, and what you could not verify.
+the head SHA and a table of every finding: which delegates raised it, whether
+you kept or rejected it, and why. End with what you ran and what you could not
+verify.
