@@ -10,7 +10,7 @@ Ask for these by name or with the phrases below.
 | Skill | Say | What it does |
 |---|---|---|
 | `babysit-pr` | "babysit this PR" | Watches a PR through review and CI until it's ready to merge. |
-| `council` | "council" | Reviews with three models from different providers until they agree. |
+| `council` | "council" | Reviews with up to 3 models from different providers until they agree. |
 | `modernize` | "modernize this PR" | Rebases an old PR and checks whether it still belongs. |
 
 Outside T3 Code, `babysit-pr` waits with its bundled `pr-wait` script (see [Requirements](#requirements)).
