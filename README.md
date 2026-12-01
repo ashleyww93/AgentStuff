@@ -41,6 +41,33 @@ python3 ~/.agentstuff/skills/update-agentstuff/scripts/update-agentstuff
 
 After that, run `update-agentstuff` (above) to pick up new or changed skills. It updates the skills it installed and removes ones that have left the repo. It won't overwrite a different skill with the same name unless you pass `--force <name>`. Use `--dry-run` to see what would change.
 
+## Configuration
+
+Optional. A repo can set defaults for the skills in `.agentstuff.yml` at its root, with one section per skill:
+
+```yaml
+council:
+  reviewers: [Claude Opus, GPT Sol]
+
+review-teammate-pr:
+  reviewers: [Claude Opus, GPT Sol, Gemini Pro]
+
+prod-triage:
+  peer: GPT Sol
+  log: docs/prod-triage-log.md
+```
+
+| Section | Key | Meaning |
+|---|---|---|
+| `council` | `reviewers` | The models to use as council members. |
+| `review-teammate-pr` | `reviewers` | The models that review the PR. |
+| `prod-triage` | `peer` | The peer model. |
+| `prod-triage` | `log` | The triage log: a file path, or the name of a memory. |
+
+Your own defaults go in `~/.config/agentstuff/config.yml`, in the same shape. For each key, what you say in your request wins, then the repo's file, then your own file, then the skill's default.
+
+`review-teammate-pr` reads the repo's file from the PR's base branch, so a PR can't choose its own reviewers.
+
 ## Requirements
 
 - [T3 Code](https://t3.codes/).
