@@ -13,7 +13,7 @@ Ask for these by name or with the phrases below.
 | `council` | "council" | Reviews with three models from different providers until they agree. |
 | `modernize` | "modernize this PR" | Rebases an old PR and checks whether it still belongs. |
 
-Outside T3 Code, `babysit-pr` waits with its bundled `pr-wait` script, which needs Python 3.
+Outside T3 Code, `babysit-pr` waits with its bundled `pr-wait` script (see [Requirements](#requirements)).
 
 ## Automatic skills
 
@@ -32,8 +32,11 @@ cp -R AgentStuff/skills/* ~/.codex/skills/    # Codex
 
 ## Requirements
 
-- An authenticated [GitHub CLI](https://cli.github.com) (`gh`).
-- T3 Code
+- [T3 Code](https://t3.codes/).
+- Git.
+- An authenticated [GitHub CLI](https://cli.github.com) (`gh`), used by `babysit-pr`, `modernize`, and `leaving-pr-comments`.
+- For `council`: access to models from three different providers (for example Claude, OpenAI, and Gemini).
+- For `babysit-pr` outside T3 Code: Python 3.9 or newer on macOS or Linux, to run `pr-wait`. It uses only the standard library.
 
 ## License
 
