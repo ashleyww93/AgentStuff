@@ -28,6 +28,7 @@ The agent uses these on its own whenever they apply.
 | Skill | When it applies | What it does |
 |---|---|---|
 | `leaving-pr-comments` | Any GitHub comment | Marks comments the agent posts on your behalf. |
+| `unslop` | Any writing | Cuts AI tells from text and adds a human voice. |
 
 ## Install
 
