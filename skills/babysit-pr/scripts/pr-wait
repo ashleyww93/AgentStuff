@@ -2,6 +2,8 @@
 """pr-wait: watch one GitHub pull request and print one line per real event.
 
   pr-wait <pr> [--repo owner/name] [--until green|ready|any-change] [--interval 20]
+         [--gating-bots NAMES] [--advisory-bots NAMES] [--status-bots NAMES]
+         [--review-request BOT=COMMENT ...] [--approve-request BOT=COMMENT ...]
 
 <pr> is a PR number or PR URL. Without --repo, the repo comes from the URL or
 from the current checkout. Stdout carries only events, one line each, so a
@@ -11,15 +13,39 @@ Progress and errors that do not end the run go to stderr.
 --until
   green       required checks passed on the current head (every CI check when
               the base branch requires none)
-  ready       green, CodeRabbit reviewed the current head, and no review
-              thread is unresolved (default)
+  ready       green, every gating bot reviewed the current head, and no
+              review thread is unresolved (default)
   any-change  stop after the first poll that prints an event
+
+--gating-bots, --advisory-bots
+  Comma-separated review bots, matched as lowercase substrings of logins and
+  check names ("coderabbit" matches coderabbitai[bot]). `ready` waits for
+  every gating bot. An advisory bot is reported but never waited on. An
+  empty value means none. Defaults: gating "coderabbit", advisory none.
+
+--status-bots
+  Comma-separated CI and deploy bots whose top-level comments are skipped.
+  Default: github-actions, vercel, netlify, railway, cloudflare.
+
+--review-request BOT=COMMENT
+  A comment that asks BOT for a review when its automatic reviews are off.
+  Repeat it for several comments or bots. The first comment for a bot is
+  the one pr-wait tells you to post. Naming a bot replaces that bot's
+  defaults, and BOT= with no comment clears them. Default for coderabbit:
+  "@coderabbitai review", "@coderabbitai full review".
+
+--approve-request BOT=COMMENT
+  A comment that tells BOT to approve without reviewing again. It works
+  like --review-request. pr-wait never tells you to post one. It only
+  knows that after one, the bot is about to act on the head, so it waits
+  instead of asking for a review. Default for coderabbit:
+  "@coderabbitai approve".
 
 Exit codes
   0  the --until condition is met, or the PR merged
   1  the condition cannot be met without action: a required check failed, the
      branch conflicts with its base, the PR closed, `ready` is blocked by
-     unresolved threads or a BEHIND branch, CodeRabbit skipped the head
+     unresolved threads or a BEHIND branch, a gating bot skipped the head
      while checks are green (request a review), or GitHub stayed unreachable
   2  bad arguments, unknown PR, or another pr-wait already watches this PR
 
@@ -28,14 +54,14 @@ Events
   - all checks finished on the head (one summary line)
   - a new comment, review, thread, or thread reply from someone other than the
     PR author or the gh user
-  - CodeRabbit finished on the head, or its summary changed after that
+  - a review bot finished on the head, or a gating bot's summary changed
+    after that
   - the base branch moved and the new commits touch files in this PR
   - merge state became BEHIND or DIRTY
   - the PR merged or closed
 
-Comment edits are never events, and top-level comments
-from CI and deploy bots (github-actions, Vercel) are skipped, because checks
-already carry that news.
+Comment edits are never events, and top-level comments from the status bots
+are skipped, because checks already carry that news.
 
 State lives in ~/.local/state/pr-wait/. A lock makes a second watcher for the
 same PR exit at once. A state file lets a restarted watcher report what arrived
@@ -47,6 +73,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import functools
 import hashlib
 import html
 import json
@@ -59,12 +86,20 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NoReturn
 
-GATING_BOTS = ("coderabbit",)
-ADVISORY_BOTS = ()
-# A comment that asks CodeRabbit to look at the head when its automatic reviews are off.
-REVIEW_REQUEST = re.compile(r"@coderabbitai\s+(full\s+review|review|approve)\b", re.IGNORECASE)
+# Defaults. The matching flags replace them.
+GATING_BOTS: tuple[str, ...] = ("coderabbit",)
+ADVISORY_BOTS: tuple[str, ...] = ()
+# Comments that ask a bot to review the head when its automatic reviews are
+# off. The first one for a bot is the one to post.
+REVIEW_REQUESTS: dict[str, tuple[str, ...]] = {
+    "coderabbit": ("@coderabbitai review", "@coderabbitai full review"),
+}
+# Comments that tell a bot to approve without another review.
+APPROVE_REQUESTS: dict[str, tuple[str, ...]] = {
+    "coderabbit": ("@coderabbitai approve",),
+}
 # CI and deploy bots report through checks. Their PR comments are status reports.
-STATUS_BOTS = ("github-actions", "vercel", "netlify", "railway", "cloudflare")
+STATUS_BOTS: tuple[str, ...] = ("github-actions", "vercel", "netlify", "railway", "cloudflare")
 STATE_DIR = Path.home() / ".local" / "state" / "pr-wait"
 # A state file older than this describes an old session. Start a fresh baseline
 # instead of replaying hours of comments as new events.
@@ -148,6 +183,18 @@ def bot_name(text: str | None) -> str | None:
     """Which review bot a login or check name belongs to, if any."""
     lowered = (text or "").lower()
     return next((bot for bot in GATING_BOTS + ADVISORY_BOTS if bot in lowered), None)
+
+
+@functools.lru_cache(maxsize=None)
+def request_pattern(phrase: str) -> re.Pattern[str]:
+    words = r"\s+".join(re.escape(word) for word in phrase.split())
+    return re.compile(words + (r"\b" if phrase[-1:].isalnum() else ""), re.IGNORECASE)
+
+
+def summons(bot: str, body: str) -> bool:
+    """True when a comment asks this bot to review or to approve."""
+    phrases = REVIEW_REQUESTS.get(bot, ()) + APPROVE_REQUESTS.get(bot, ())
+    return any(request_pattern(phrase).search(body) for phrase in phrases)
 
 
 def who(node: Json) -> tuple[str, bool]:
@@ -427,14 +474,15 @@ class Watcher:
             on_head = any((r.get("commit") or {}).get("oid") == head for r in own_reviews)
             if own_checks:
                 buckets = {c["bucket"] for c in own_checks.values()}
-                # A skipped check means automatic reviews are off: the bot has
-                # not looked at this head unless someone asked it to since.
+                # A skipped check means automatic reviews are off: the bot will
+                # not act on this head unless someone has asked it to review or
+                # approve since.
                 skip = buckets == {"skipping"}
                 if skip:
                     since = max(c.get("completedAt") or "" for c in own_checks.values())
-                    if any(REVIEW_REQUEST.search(c["body"]) and c.get("createdAt", "") > since for c in comments):
+                    if any(summons(bot, c["body"]) and c.get("createdAt", "") > since for c in comments):
                         buckets, skip = {"pending"}, False
-                if skip and not on_head:
+                if skip and not on_head and bot in GATING_BOTS:
                     skipped.append(bot)
                 done = on_head or ("pending" not in buckets and not skip)
             else:
@@ -518,12 +566,16 @@ class Watcher:
             if green and self.until == "green":
                 self.reported.add(checks_key)
                 self.finish(0, [f"green on {short}: {summary}{self.behind(base, base_oid, head)}"])
-            # ready waits for CodeRabbit. With its automatic reviews off, it only
-            # reviews when asked, so hand back once CI is green.
-            if green and skipped and not reviewed and self.until == "ready":
+            # ready waits for every gating bot. A bot with automatic reviews off
+            # only reviews when asked, so hand back once CI is green.
+            if green and skipped and self.until == "ready":
                 self.reported.add(checks_key)
-                self.finish(1, [f"{', '.join(skipped)} skipped {short} because automatic reviews are off; CI is green, so comment `@coderabbitai review` and watch again"])
-            if green and reviewed:
+                asks = "; ".join(
+                    f"comment `{REVIEW_REQUESTS[b][0]}`" if REVIEW_REQUESTS.get(b) else f"ask {b} for a review"
+                    for b in skipped
+                )
+                self.finish(1, [f"{', '.join(skipped)} skipped {short} because automatic reviews are off; CI is green, so {asks} and watch again"])
+            if green and all(bot in reviewed for bot in GATING_BOTS):
                 if unresolved:
                     self.finish(1, [f"blocked by {len(unresolved)} unresolved threads on {short}: {' '.join(unresolved)}"])
                 if merge_state == "BEHIND":
@@ -556,13 +608,51 @@ class Watcher:
             time.sleep(self.interval)
 
 
+def bot_list(raw: str) -> tuple[str, ...]:
+    """Parse a comma-separated bot list. An empty string means no bots."""
+    return tuple(dict.fromkeys(name.strip().lower() for name in raw.split(",") if name.strip()))
+
+
+def bot_comments(flag: str, items: list[str]) -> dict[str, tuple[str, ...]]:
+    """Group repeated BOT=COMMENT values by bot. BOT= alone gives that bot no comments."""
+    grouped: dict[str, list[str]] = {}
+    for item in items:
+        bot, sep, comment = item.partition("=")
+        bot = bot.strip().lower()
+        if not sep or not bot:
+            fail(f"{flag} wants BOT=COMMENT, got {item!r}")
+        grouped.setdefault(bot, [])
+        if comment.strip():
+            grouped[bot].append(comment.strip())
+    return {bot: tuple(comments) for bot, comments in grouped.items()}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="pr-wait", description="Watch a GitHub PR and print one line per real event.")
     parser.add_argument("pr", nargs="?", help="PR number or URL")
     parser.add_argument("--repo", help="owner/name (default: from the URL or the current checkout)")
     parser.add_argument("--until", choices=("green", "ready", "any-change"), default="ready")
     parser.add_argument("--interval", type=int, default=20, help="seconds between polls (default 20, min 5)")
+    parser.add_argument("--gating-bots", metavar="NAMES", help='comma-separated bots `ready` waits for (default "coderabbit")')
+    parser.add_argument("--advisory-bots", metavar="NAMES", help="comma-separated bots to report but not wait for (default none)")
+    parser.add_argument("--status-bots", metavar="NAMES", help="comma-separated CI and deploy bots whose comments are skipped")
+    parser.add_argument("--review-request", action="append", default=[], metavar="BOT=COMMENT",
+                        help="a comment that asks BOT for a review; repeat for more comments or bots")
+    parser.add_argument("--approve-request", action="append", default=[], metavar="BOT=COMMENT",
+                        help="a comment that tells BOT to approve without another review; repeat for more")
     args = parser.parse_args()
+    global GATING_BOTS, ADVISORY_BOTS, STATUS_BOTS
+    if args.status_bots is not None:
+        STATUS_BOTS = bot_list(args.status_bots)
+    REVIEW_REQUESTS.update(bot_comments("--review-request", args.review_request))
+    APPROVE_REQUESTS.update(bot_comments("--approve-request", args.approve_request))
+    if args.gating_bots is not None:
+        GATING_BOTS = bot_list(args.gating_bots)
+    if args.advisory_bots is not None:
+        ADVISORY_BOTS = bot_list(args.advisory_bots)
+    both = sorted(set(GATING_BOTS) & set(ADVISORY_BOTS))
+    if both:
+        fail(f"{', '.join(both)} cannot be both gating and advisory")
     repo, pr = parse_target(args.pr, args.repo)
     _lock = lock(repo, pr)
     Watcher(repo, pr, args.until, max(args.interval, 5)).run()

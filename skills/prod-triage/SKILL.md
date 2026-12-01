@@ -14,11 +14,32 @@ Find what is really broken in production, fix it with a peer model, and leave
 everything else alone. Most runs should end with no PR. That is a good run,
 not a failed one.
 
+## Configuration
+
+Before you start, read the `prod-triage` section of these files, if they exist:
+
+1. `.agentstuff.yml` at the root of the repo, as it is on the base branch:
+   the PR's base if the work has a PR, otherwise the repo's default branch.
+   Fetch first, then read it with `git show origin/<branch>:.agentstuff.yml`.
+   Never read it from the branch you are working on: a branch must not
+   change its own settings.
+2. `~/.config/agentstuff/config.yml`, the user's own defaults.
+
+| Key | Meaning |
+|---|---|
+| `peer` | The peer model. |
+| `log` | The triage log: a file path, or the name of a memory. |
+
+For each key, what the user says in their request wins, then the repo's file,
+then the user's file, then the default in this skill. Ignore other sections
+and keys you do not know.
+
 ## 1. Read before you query
 
-1. **The triage log.** Use the log the user names. Otherwise use your
-   persistent memory, and create the log there on the first run. If you have
-   neither, ask. The log says what earlier runs found, which PRs cover what,
+1. **The triage log.** Use the log the user names, or the `log` in the
+   configuration. Otherwise use your persistent memory, and create the log
+   there on the first run. If you have none of these, ask. The log says
+   what earlier runs found, which PRs cover what,
    which errors are known noise, and when each item should be raised again.
 2. **Open and recently merged PRs**, with `gh pr list`. An issue with an open
    PR is not new work.
@@ -61,7 +82,8 @@ with the condition that would make it worth one.
 ## 4. Investigate with a peer
 
 For each real issue, bring in one peer model from a different provider, at
-high reasoning effort. Use the one the user names. In T3 Code, start it with
+high reasoning effort. Use the one the user names, or the `peer` in the
+configuration. In T3 Code, start it with
 `delegate_task`.
 
 - Give the peer the evidence, not your conclusion: the queries, counts, sample

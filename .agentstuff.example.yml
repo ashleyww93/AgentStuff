@@ -1,0 +1,58 @@
+# Example AgentStuff configuration.
+#
+# Copy this file to `.agentstuff.yml` at the root of a repo, or to
+# `~/.config/agentstuff/config.yml` for your own defaults. Keep the sections
+# and keys you want to set and delete the rest. Every key is optional.
+#
+# For each key, what you say in your request wins, then the repo's file, then
+# your own file, then the skill's default.
+#
+# Skills read the repo's file from the base branch, so a change here takes
+# effect once it is merged.
+
+babysit-pr:
+  # The values in this section are the defaults.
+
+  # Review bots that must review the latest commit before the PR is ready.
+  # A name matches any login or check name that contains it.
+  gating_bots: [coderabbit]
+
+  # Review bots to read but never wait for.
+  advisory_bots: []
+
+  # CI and deploy bots whose PR comments are skipped, because their checks
+  # already carry the news.
+  status_bots: [github-actions, vercel, netlify, railway, cloudflare]
+
+  # Comments that ask a bot to review the latest commit when its automatic
+  # reviews are off. The first one is the one posted. Naming a bot replaces
+  # only that bot's comments.
+  review_requests:
+    coderabbit:
+      - "@coderabbitai review"
+      - "@coderabbitai full review"
+
+  # Comments that tell a bot to approve without reviewing again.
+  approve_requests:
+    coderabbit:
+      - "@coderabbitai approve"
+
+# The sections below have no fixed defaults. Without them, each skill picks
+# strong models from the providers you can reach, and prod-triage keeps its
+# log in the agent's memory. Uncomment and set the ones you want. The skills
+# do not swap in another model when a named one is unavailable, so only name
+# models that everyone using the repo can reach.
+
+# council:
+#   # The models to use as council members.
+#   reviewers: [Claude Opus, GPT Sol, Gemini Pro]
+
+# review-teammate-pr:
+#   # The models that review the PR.
+#   reviewers: [Claude Opus, GPT Sol, Gemini Pro]
+
+# prod-triage:
+#   # The peer model that agrees the cause and the fix.
+#   peer: GPT Sol
+#   # The triage log: a file path, or the name of a memory.
+#   log: docs/prod-triage-log.md

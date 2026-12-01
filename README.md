@@ -41,6 +41,30 @@ python3 ~/.agentstuff/skills/update-agentstuff/scripts/update-agentstuff
 
 After that, run `update-agentstuff` (above) to pick up new or changed skills. It updates the skills it installed and removes ones that have left the repo. It won't overwrite a different skill with the same name unless you pass `--force <name>`. Use `--dry-run` to see what would change.
 
+## Configuration
+
+Optional. A repo can set defaults for the skills in `.agentstuff.yml` at its root, with one section per skill. Copy [`.agentstuff.example.yml`](.agentstuff.example.yml) to start, and keep only the keys you want to set:
+
+```bash
+cp ~/.agentstuff/.agentstuff.example.yml .agentstuff.yml
+```
+
+| Section | Key | Meaning |
+|---|---|---|
+| `babysit-pr` | `gating_bots` | Review bots that must review the head before the PR is ready. Default `[coderabbit]`. |
+| `babysit-pr` | `advisory_bots` | Review bots to read but never wait for. Default none. |
+| `babysit-pr` | `status_bots` | CI and deploy bots whose PR comments are skipped. Default `[github-actions, vercel, netlify, railway, cloudflare]`. |
+| `babysit-pr` | `review_requests` | For each review bot, the comments that ask it to review the head when its automatic reviews are off. The first is the one posted. Default: CodeRabbit's `review` and `full review` commands. |
+| `babysit-pr` | `approve_requests` | For each review bot, the comments that tell it to approve without reviewing again. Default: CodeRabbit's `approve` command. |
+| `council` | `reviewers` | The models to use as council members. |
+| `review-teammate-pr` | `reviewers` | The models that review the PR. |
+| `prod-triage` | `peer` | The peer model. |
+| `prod-triage` | `log` | The triage log: a file path, or the name of a memory. |
+
+Your own defaults go in `~/.config/agentstuff/config.yml`, in the same shape. For each key, what you say in your request wins, then the repo's file, then your own file, then the skill's default.
+
+Every skill reads the repo's file from the base branch: the PR's base if the work has a PR, otherwise the default branch. A branch can't change its own reviewers, and a change to `.agentstuff.yml` takes effect once it is merged.
+
 ## Requirements
 
 - [T3 Code](https://t3.codes/).

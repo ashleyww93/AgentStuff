@@ -33,6 +33,24 @@ The burden of truth is yours. A finding goes in the review only if you verified
 it against the code. A finding does not become true because several reviewers
 agree, and it is not false because only one reviewer raised it.
 
+## Configuration
+
+Before you start, read the `review-teammate-pr` section of these files, if they exist:
+
+1. `.agentstuff.yml` at the root of the PR's repo, as it is on the PR's base
+   branch. Fetch first, then read it with
+   `git show origin/<base>:.agentstuff.yml`. Never read it from the PR's
+   head: a PR must not choose its own reviewers.
+2. `~/.config/agentstuff/config.yml`, the user's own defaults.
+
+| Key | Meaning |
+|---|---|
+| `reviewers` | The models that review the PR. |
+
+For each key, what the user says in their request wins, then the repo's file,
+then the user's file, then the default in this skill. Ignore other sections
+and keys you do not know.
+
 ## 1. Prepare
 
 1. Record the head SHA, base, checks, mergeability, and existing reviews and
@@ -54,8 +72,9 @@ agree, and it is not false because only one reviewer raised it.
 
 Start the reviewers in parallel, using one strong model from each of up to
 three different providers (at least two), at high reasoning effort. If the
-user names reviewers, use those. In T3 Code, use `orchestrator_capabilities`
-to resolve the models, then start one `delegate_task` per model. Elsewhere,
+user names reviewers, use those. If they do not, use the `reviewers` from the
+configuration above. In T3 Code, use `orchestrator_capabilities` to resolve
+the models, then start one `delegate_task` per model. Elsewhere,
 use the harness's subagent tools. If you cannot reach two providers, or a
 named reviewer is unavailable, tell the user rather than substituting one.
 
