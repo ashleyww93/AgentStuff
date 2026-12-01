@@ -30,14 +30,6 @@ The agent uses these on its own whenever they apply.
 | `leaving-pr-comments` | Any GitHub comment | Marks comments the agent posts on your behalf. |
 | `unslop` | Any writing | Cuts AI tells from text and adds a human voice. |
 
-An agent decides for itself when an automatic skill applies. To make `unslop` apply every time, add this to your global instructions (`~/.claude/CLAUDE.md` for Claude Code, `$CODEX_HOME/AGENTS.md` for Codex):
-
-```markdown
-## Writing
-- **Always unslop.** Apply the `unslop` skill to everything you write for a person to read: replies to me, PR descriptions, PR and issue comments, commit messages, docs, emails, and Jira or Slack text. Load the skill before the first thing you write in a session, and check each piece of text against it before you send or post it.
-- This does not apply to code, or to text I ask you to post or keep verbatim.
-```
-
 ## Install
 
 Run this once. It clones the repo into `~/.agentstuff` and installs every skill for Claude Code and Codex, whichever you have. It follows `CLAUDE_CONFIG_DIR` and `CODEX_HOME` if you've moved either agent's home:
