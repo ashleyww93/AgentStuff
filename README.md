@@ -66,7 +66,7 @@ prod-triage:
 
 Your own defaults go in `~/.config/agentstuff/config.yml`, in the same shape. For each key, what you say in your request wins, then the repo's file, then your own file, then the skill's default.
 
-`review-teammate-pr` reads the repo's file from the PR's base branch, so a PR can't choose its own reviewers.
+Every skill reads the repo's file from the base branch: the PR's base if the work has a PR, otherwise the default branch. A branch can't change its own reviewers, and a change to `.agentstuff.yml` takes effect once it is merged.
 
 ## Requirements
 

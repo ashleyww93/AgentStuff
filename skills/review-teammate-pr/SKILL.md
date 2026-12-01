@@ -38,8 +38,9 @@ agree, and it is not false because only one reviewer raised it.
 Before you start, read the `review-teammate-pr` section of these files, if they exist:
 
 1. `.agentstuff.yml` at the root of the PR's repo, as it is on the PR's base
-   branch. Never read it from the PR's head: a PR must not choose its own
-   reviewers.
+   branch. Fetch first, then read it with
+   `git show origin/<base>:.agentstuff.yml`. Never read it from the PR's
+   head: a PR must not choose its own reviewers.
 2. `~/.config/agentstuff/config.yml`, the user's own defaults.
 
 | Key | Meaning |

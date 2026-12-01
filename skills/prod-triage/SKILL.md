@@ -18,7 +18,11 @@ not a failed one.
 
 Before you start, read the `prod-triage` section of these files, if they exist:
 
-1. `.agentstuff.yml` at the root of the repo you are working in.
+1. `.agentstuff.yml` at the root of the repo, as it is on the base branch:
+   the PR's base if the work has a PR, otherwise the repo's default branch.
+   Fetch first, then read it with `git show origin/<branch>:.agentstuff.yml`.
+   Never read it from the branch you are working on: a branch must not
+   change its own settings.
 2. `~/.config/agentstuff/config.yml`, the user's own defaults.
 
 | Key | Meaning |
