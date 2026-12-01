@@ -23,7 +23,8 @@ Before you start, read the `babysit-pr` section of these files, if they exist:
 | `gating_bots` | Review bots that must review the head before the PR is ready. Default `[coderabbit]`. |
 | `advisory_bots` | Review bots to read but never wait for. Default none. |
 | `status_bots` | CI and deploy bots whose PR comments you skip, because their checks carry the news. Default `[github-actions, vercel, netlify, railway, cloudflare]`. |
-| `review_requests` | For each review bot, the comments that ask it for a review when its automatic reviews are off. Post the first one. Default for `coderabbit`: `@coderabbitai review`, `@coderabbitai full review`, `@coderabbitai approve`. |
+| `review_requests` | For each review bot, the comments that ask it to review the head when its automatic reviews are off. Post the first one. Default for `coderabbit`: `@coderabbitai review`, `@coderabbitai full review`. |
+| `approve_requests` | For each review bot, the comments that tell it to approve without reviewing again. Default for `coderabbit`: `@coderabbitai approve`. |
 
 For each key, what the user says in their request wins, then the repo's file,
 then the user's file, then the default in this skill. Ignore other sections
@@ -72,13 +73,13 @@ path).
 ```bash
 pr-wait <pr> [--repo owner/name] [--until ready|green|any-change]
        [--gating-bots NAMES] [--advisory-bots NAMES] [--status-bots NAMES]
-       [--review-request BOT=COMMENT ...]
+       [--review-request BOT=COMMENT ...] [--approve-request BOT=COMMENT ...]
 ```
 
 Pass a flag on every start for each key the configuration sets. The bot
 lists are comma-separated names, and an empty value means none:
-`--gating-bots ""`. Give `--review-request` once per comment, in the
-configuration's order:
+`--gating-bots ""`. Give `--review-request` and `--approve-request` once
+per comment, in the configuration's order:
 
 ```bash
 pr-wait 123 --gating-bots coderabbit,examplebot \
@@ -144,9 +145,10 @@ disabled". In those repos:
 - When CodeRabbit's changes-requested review is the only thing left blocking,
   and each of its threads is fixed or answered with a written reason and
   resolved, comment `@coderabbitai approve` instead of requesting another
-  review.
+  review. This does not ask for a review. It tells CodeRabbit to approve.
 
-For another bot, post the first comment in its `review_requests`.
+For another bot, post the first comment in its `review_requests` to ask for
+a review, and the first in its `approve_requests` to have it approve.
 
 `pr-wait --until ready` exits 1 when a gating bot skipped the head and CI is
 green. That is your cue to request the review, then watch again.

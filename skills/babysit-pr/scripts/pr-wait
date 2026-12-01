@@ -3,7 +3,7 @@
 
   pr-wait <pr> [--repo owner/name] [--until green|ready|any-change] [--interval 20]
          [--gating-bots NAMES] [--advisory-bots NAMES] [--status-bots NAMES]
-         [--review-request BOT=COMMENT ...]
+         [--review-request BOT=COMMENT ...] [--approve-request BOT=COMMENT ...]
 
 <pr> is a PR number or PR URL. Without --repo, the repo comes from the URL or
 from the current checkout. Stdout carries only events, one line each, so a
@@ -32,7 +32,14 @@ Progress and errors that do not end the run go to stderr.
   Repeat it for several comments or bots. The first comment for a bot is
   the one pr-wait tells you to post. Naming a bot replaces that bot's
   defaults, and BOT= with no comment clears them. Default for coderabbit:
-  "@coderabbitai review", "@coderabbitai full review", "@coderabbitai approve".
+  "@coderabbitai review", "@coderabbitai full review".
+
+--approve-request BOT=COMMENT
+  A comment that tells BOT to approve without reviewing again. It works
+  like --review-request. pr-wait never tells you to post one. It only
+  knows that after one, the bot is about to act on the head, so it waits
+  instead of asking for a review. Default for coderabbit:
+  "@coderabbitai approve".
 
 Exit codes
   0  the --until condition is met, or the PR merged
@@ -82,10 +89,14 @@ from typing import Any, NoReturn
 # Defaults. The matching flags replace them.
 GATING_BOTS: tuple[str, ...] = ("coderabbit",)
 ADVISORY_BOTS: tuple[str, ...] = ()
-# Comments that ask a bot to look at the head when its automatic reviews are
+# Comments that ask a bot to review the head when its automatic reviews are
 # off. The first one for a bot is the one to post.
 REVIEW_REQUESTS: dict[str, tuple[str, ...]] = {
-    "coderabbit": ("@coderabbitai review", "@coderabbitai full review", "@coderabbitai approve"),
+    "coderabbit": ("@coderabbitai review", "@coderabbitai full review"),
+}
+# Comments that tell a bot to approve without another review.
+APPROVE_REQUESTS: dict[str, tuple[str, ...]] = {
+    "coderabbit": ("@coderabbitai approve",),
 }
 # CI and deploy bots report through checks. Their PR comments are status reports.
 STATUS_BOTS: tuple[str, ...] = ("github-actions", "vercel", "netlify", "railway", "cloudflare")
@@ -180,9 +191,10 @@ def request_pattern(phrase: str) -> re.Pattern[str]:
     return re.compile(words + (r"\b" if phrase[-1:].isalnum() else ""), re.IGNORECASE)
 
 
-def asks_for_review(bot: str, body: str) -> bool:
-    """True when a comment asks this bot for a review."""
-    return any(request_pattern(phrase).search(body) for phrase in REVIEW_REQUESTS.get(bot, ()))
+def summons(bot: str, body: str) -> bool:
+    """True when a comment asks this bot to review or to approve."""
+    phrases = REVIEW_REQUESTS.get(bot, ()) + APPROVE_REQUESTS.get(bot, ())
+    return any(request_pattern(phrase).search(body) for phrase in phrases)
 
 
 def who(node: Json) -> tuple[str, bool]:
@@ -462,12 +474,13 @@ class Watcher:
             on_head = any((r.get("commit") or {}).get("oid") == head for r in own_reviews)
             if own_checks:
                 buckets = {c["bucket"] for c in own_checks.values()}
-                # A skipped check means automatic reviews are off: the bot has
-                # not looked at this head unless someone asked it to since.
+                # A skipped check means automatic reviews are off: the bot will
+                # not act on this head unless someone has asked it to review or
+                # approve since.
                 skip = buckets == {"skipping"}
                 if skip:
                     since = max(c.get("completedAt") or "" for c in own_checks.values())
-                    if any(asks_for_review(bot, c["body"]) and c.get("createdAt", "") > since for c in comments):
+                    if any(summons(bot, c["body"]) and c.get("createdAt", "") > since for c in comments):
                         buckets, skip = {"pending"}, False
                 if skip and not on_head and bot in GATING_BOTS:
                     skipped.append(bot)
@@ -600,6 +613,20 @@ def bot_list(raw: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(name.strip().lower() for name in raw.split(",") if name.strip()))
 
 
+def bot_comments(flag: str, items: list[str]) -> dict[str, tuple[str, ...]]:
+    """Group repeated BOT=COMMENT values by bot. BOT= alone gives that bot no comments."""
+    grouped: dict[str, list[str]] = {}
+    for item in items:
+        bot, sep, comment = item.partition("=")
+        bot = bot.strip().lower()
+        if not sep or not bot:
+            fail(f"{flag} wants BOT=COMMENT, got {item!r}")
+        grouped.setdefault(bot, [])
+        if comment.strip():
+            grouped[bot].append(comment.strip())
+    return {bot: tuple(comments) for bot, comments in grouped.items()}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="pr-wait", description="Watch a GitHub PR and print one line per real event.")
     parser.add_argument("pr", nargs="?", help="PR number or URL")
@@ -611,20 +638,14 @@ def main() -> None:
     parser.add_argument("--status-bots", metavar="NAMES", help="comma-separated CI and deploy bots whose comments are skipped")
     parser.add_argument("--review-request", action="append", default=[], metavar="BOT=COMMENT",
                         help="a comment that asks BOT for a review; repeat for more comments or bots")
+    parser.add_argument("--approve-request", action="append", default=[], metavar="BOT=COMMENT",
+                        help="a comment that tells BOT to approve without another review; repeat for more")
     args = parser.parse_args()
     global GATING_BOTS, ADVISORY_BOTS, STATUS_BOTS
     if args.status_bots is not None:
         STATUS_BOTS = bot_list(args.status_bots)
-    requests: dict[str, list[str]] = {}
-    for item in args.review_request:
-        bot, sep, comment = item.partition("=")
-        bot = bot.strip().lower()
-        if not sep or not bot:
-            fail(f"--review-request wants BOT=COMMENT, got {item!r}")
-        requests.setdefault(bot, [])
-        if comment.strip():
-            requests[bot].append(comment.strip())
-    REVIEW_REQUESTS.update({bot: tuple(comments) for bot, comments in requests.items()})
+    REVIEW_REQUESTS.update(bot_comments("--review-request", args.review_request))
+    APPROVE_REQUESTS.update(bot_comments("--approve-request", args.approve_request))
     if args.gating_bots is not None:
         GATING_BOTS = bot_list(args.gating_bots)
     if args.advisory_bots is not None:
