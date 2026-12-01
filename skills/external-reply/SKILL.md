@@ -65,7 +65,9 @@ in your note so they can check it.
 
 ## Style
 
-- Write as the user, in the first person, in a direct and friendly voice.
+- Write as the user, in the first person, in a direct and friendly voice, in
+  UK English: UK spelling ("organisation", "colour", "licence" as a noun),
+  dates as "19 November", and UK punctuation and terms.
 - Answer the questions in the order they were asked. Number them to match
   when the sender numbered theirs.
 - Lead each answer with the answer, then the detail.
