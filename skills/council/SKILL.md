@@ -1,4 +1,3 @@
-
 ---
 name: council
 description: Trigger this if the user says 'council'.
