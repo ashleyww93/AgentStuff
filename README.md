@@ -36,7 +36,7 @@ cp -R AgentStuff/skills/* ~/.codex/skills/    # Codex
 - [T3 Code](https://t3.codes/).
 - Git.
 - An authenticated [GitHub CLI](https://cli.github.com) (`gh`), used by `babysit-pr`, `modernize`, `review-teammate-pr`, and `leaving-pr-comments`.
-- For `council` and `review-teammate-pr`: access to models from three different providers (for example Claude, OpenAI, and Gemini).
+- For `council` and `review-teammate-pr`: access to models from two or three different providers (for example Claude, OpenAI, and Gemini).
 - For `babysit-pr` outside T3 Code: Python 3.9 or newer on macOS or Linux, to run `pr-wait`. It uses only the standard library.
 
 ## License
