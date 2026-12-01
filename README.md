@@ -49,6 +49,9 @@ Optional. A repo can set defaults for the skills in `.agentstuff.yml` at its roo
 babysit-pr:
   gating_bots: [coderabbit]
   advisory_bots: []
+  status_bots: [github-actions, vercel]
+  review_requests:
+    coderabbit: ["@coderabbitai review", "@coderabbitai approve"]
 
 council:
   reviewers: [Claude Opus, GPT Sol]
@@ -65,6 +68,8 @@ prod-triage:
 |---|---|---|
 | `babysit-pr` | `gating_bots` | Review bots that must review the head before the PR is ready. Default `[coderabbit]`. |
 | `babysit-pr` | `advisory_bots` | Review bots to read but never wait for. Default none. |
+| `babysit-pr` | `status_bots` | CI and deploy bots whose PR comments are skipped. Default `[github-actions, vercel, netlify, railway, cloudflare]`. |
+| `babysit-pr` | `review_requests` | For each review bot, the comments that ask it for a review when its automatic reviews are off. The first is the one posted. Default: CodeRabbit's `review`, `full review` and `approve` commands. |
 | `council` | `reviewers` | The models to use as council members. |
 | `review-teammate-pr` | `reviewers` | The models that review the PR. |
 | `prod-triage` | `peer` | The peer model. |
