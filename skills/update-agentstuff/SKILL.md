@@ -16,8 +16,10 @@ python3 <this skill's directory>/scripts/update-agentstuff
 
 It clones the AgentStuff repo into `$AGENTSTUFF_DIR` (default
 `~/.agentstuff`) on the first run, and fast-forwards it after that. It then
-installs every skill in the repo into `~/.claude/skills` and `~/.codex/skills`,
-for whichever of those agents is on this machine. It updates skills that
+installs every skill in the repo into each agent's skills folder:
+`$CLAUDE_CONFIG_DIR/skills` for Claude Code (default `~/.claude/skills`) and
+`$CODEX_HOME/skills` for Codex (default `~/.codex/skills`), for whichever of
+those agents is on this machine. It updates skills that
 changed and removes skills it installed that have left the repo.
 
 Do not do any of this by hand, and do not edit the installed copies. The repo
@@ -25,6 +27,8 @@ is the source of truth.
 
 ## When it stops
 
+- **"no agents found":** neither agent's home folder exists. If one lives on
+  an external drive, it may not be mounted. Report it.
 - **Exit 2, repo not updated:** the clone has local changes, is on another
   branch, or cannot reach GitHub. Report the message. Do not discard changes,
   reset, or force anything.

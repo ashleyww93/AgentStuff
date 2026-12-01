@@ -31,7 +31,7 @@ The agent uses these on its own whenever they apply.
 
 ## Install
 
-Run this once. It clones the repo into `~/.agentstuff` and installs every skill for Claude Code and Codex, whichever you have:
+Run this once. It clones the repo into `~/.agentstuff` and installs every skill for Claude Code and Codex, whichever you have. It follows `CLAUDE_CONFIG_DIR` and `CODEX_HOME` if you've moved either agent's home:
 
 ```bash
 git clone https://github.com/ashleyww93/AgentStuff.git ~/.agentstuff

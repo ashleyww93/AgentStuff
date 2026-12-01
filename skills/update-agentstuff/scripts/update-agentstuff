@@ -6,7 +6,10 @@
 The repo lives in $AGENTSTUFF_DIR (default ~/.agentstuff). It is cloned on the
 first run and fast-forwarded after that. Every skill under skills/ is then
 copied into the skill folder of each agent installed on this machine:
-~/.claude/skills for Claude Code and ~/.codex/skills for Codex.
+$CLAUDE_CONFIG_DIR/skills for Claude Code (default ~/.claude/skills) and
+$CODEX_HOME/skills for Codex (default ~/.codex/skills). Those are the same
+variables the agents themselves read, so a custom Codex or Claude home is
+followed.
 
 Each installed skill gets a .agentstuff marker naming the commit it came from.
 The marker is how later runs know which skills they own:
@@ -36,7 +39,10 @@ from pathlib import Path
 REPO_URL = "https://github.com/ashleyww93/AgentStuff.git"
 MARKER = ".agentstuff"
 IGNORED = {MARKER, "__pycache__", ".DS_Store"}
-AGENTS = {"Claude Code": Path.home() / ".claude", "Codex": Path.home() / ".codex"}
+AGENTS = {
+    "Claude Code": Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser(),
+    "Codex": Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").expanduser(),
+}
 
 
 def git(repo: Path, *args: str) -> str:
@@ -131,7 +137,8 @@ def main() -> int:
     problems = 0
     agents = {name: home / "skills" for name, home in AGENTS.items() if home.is_dir()}
     if not agents:
-        print("no agents found: neither ~/.claude nor ~/.codex exists", file=sys.stderr)
+        homes = " or ".join(str(home) for home in AGENTS.values())
+        print(f"no agents found: neither {homes} exists (is the drive mounted?)", file=sys.stderr)
         return 1
 
     for agent, target in agents.items():
