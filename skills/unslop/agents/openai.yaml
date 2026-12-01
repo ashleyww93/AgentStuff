@@ -1,0 +1,4 @@
+interface:
+  display_name: "Unslop"
+  short_description: "Cut AI tells from writing and add a human voice"
+  default_prompt: "Use $unslop to remove the AI tells from this text."
