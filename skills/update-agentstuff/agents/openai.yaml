@@ -1,0 +1,7 @@
+interface:
+  display_name: "Update AgentStuff"
+  short_description: "Pull AgentStuff and install or update its skills"
+  default_prompt: "Use $update-agentstuff to pull the latest skills and install them."
+
+policy:
+  allow_implicit_invocation: false

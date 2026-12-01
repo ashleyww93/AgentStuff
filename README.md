@@ -15,8 +15,11 @@ Ask for these by name or with the phrases below.
 | `modernize` | "modernize this PR" | Rebases an old PR and checks whether it still belongs. |
 | `prod-triage` | "check prod for issues" | Finds real production errors and fixes them with a peer model. |
 | `review-teammate-pr` | "review <PR>" | Reviews a colleague's PR read-only, then comments or approves. |
+| `update-agentstuff` | `/update-agentstuff` | Pulls this repo and installs new or changed skills. |
 
 Outside T3 Code, `babysit-pr` waits with its bundled `pr-wait` script (see [Requirements](#requirements)).
+
+`update-agentstuff` never runs on its own. Type `/update-agentstuff` in Claude Code or `$update-agentstuff` in Codex.
 
 ## Automatic skills
 
@@ -28,10 +31,14 @@ The agent uses these on its own whenever they apply.
 
 ## Install
 
+Run this once. It clones the repo into `~/.agentstuff` and installs every skill for Claude Code and Codex, whichever you have:
+
 ```bash
-cp -R AgentStuff/skills/* ~/.claude/skills/   # Claude Code
-cp -R AgentStuff/skills/* ~/.codex/skills/    # Codex
+git clone https://github.com/ashleyww93/AgentStuff.git ~/.agentstuff
+python3 ~/.agentstuff/skills/update-agentstuff/scripts/update-agentstuff
 ```
+
+After that, run `update-agentstuff` (above) to pick up new or changed skills. It updates the skills it installed and removes ones that have left the repo. It won't overwrite a different skill with the same name unless you pass `--force <name>`. Use `--dry-run` to see what would change.
 
 ## Requirements
 
@@ -40,7 +47,7 @@ cp -R AgentStuff/skills/* ~/.codex/skills/    # Codex
 - An authenticated [GitHub CLI](https://cli.github.com) (`gh`), used by `babysit-pr`, `modernize`, `prod-triage`, `review-teammate-pr`, and `leaving-pr-comments`.
 - For `council`, `review-teammate-pr`, and `prod-triage`: access to models from two or three different providers (for example Claude, OpenAI, and Gemini).
 - For `prod-triage`: a connection to your logs and traces, such as the Axiom connector.
-- For `babysit-pr` outside T3 Code: Python 3.9 or newer on macOS or Linux, to run `pr-wait`. It uses only the standard library.
+- Python 3.9 or newer on macOS or Linux, for `update-agentstuff`, and for `pr-wait` when you use `babysit-pr` outside T3 Code. Both scripts use only the standard library.
 
 ## License
 
