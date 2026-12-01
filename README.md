@@ -12,7 +12,7 @@ Ask for these by name or with the phrases below.
 | `babysit-pr` | "babysit this PR" | Watches a PR through review and CI until it's ready to merge. |
 | `council` | "council" | Reviews with up to 3 models from different providers until they agree. |
 | `modernize` | "modernize this PR" | Rebases an old PR and checks whether it still belongs. |
-| `review-teammate-pr` | "review <PR>" | Has several models review a colleague's PR, then posts one combined review. Never pushes fixes. |
+| `review-teammate-pr` | "review <PR>" | Reviews a colleague's PR read-only, then comments or approves. |
 
 Outside T3 Code, `babysit-pr` waits with its bundled `pr-wait` script (see [Requirements](#requirements)).
 
