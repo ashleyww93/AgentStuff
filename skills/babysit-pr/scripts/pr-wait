@@ -11,15 +11,16 @@ Progress and errors that do not end the run go to stderr.
 --until
   green       required checks passed on the current head (every CI check when
               the base branch requires none)
-  ready      green, Greptile or Macroscope reviewed the current head, and no
-              review thread is unresolved (default)
+  ready       green, CodeRabbit reviewed the current head, and no review
+              thread is unresolved (default)
   any-change  stop after the first poll that prints an event
 
 Exit codes
   0  the --until condition is met, or the PR merged
   1  the condition cannot be met without action: a required check failed, the
      branch conflicts with its base, the PR closed, `ready` is blocked by
-     unresolved threads or a BEHIND branch, or GitHub stayed unreachable
+     unresolved threads or a BEHIND branch, CodeRabbit skipped the head
+     while checks are green (request a review), or GitHub stayed unreachable
   2  bad arguments, unknown PR, or another pr-wait already watches this PR
 
 Events
@@ -27,13 +28,12 @@ Events
   - all checks finished on the head (one summary line)
   - a new comment, review, thread, or thread reply from someone other than the
     PR author or the gh user
-  - Greptile, Macroscope, or CodeRabbit finished on the head, or a Greptile or
-    Macroscope summary changed after that
+  - CodeRabbit finished on the head, or its summary changed after that
   - the base branch moved and the new commits touch files in this PR
   - merge state became BEHIND or DIRTY
   - the PR merged or closed
 
-CodeRabbit is advisory. Comment edits are never events, and top-level comments
+Comment edits are never events, and top-level comments
 from CI and deploy bots (github-actions, Vercel) are skipped, because checks
 already carry that news.
 
@@ -59,8 +59,10 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, NoReturn
 
-GATING_BOTS = ("coderabbit")
+GATING_BOTS = ("coderabbit",)
 ADVISORY_BOTS = ()
+# A comment that asks CodeRabbit to look at the head when its automatic reviews are off.
+REVIEW_REQUEST = re.compile(r"@coderabbitai\s+(full\s+review|review|approve)\b", re.IGNORECASE)
 # CI and deploy bots report through checks. Their PR comments are status reports.
 STATUS_BOTS = ("github-actions", "vercel", "netlify", "railway", "cloudflare")
 STATE_DIR = Path.home() / ".local" / "state" / "pr-wait"
@@ -86,7 +88,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       url state headRefOid baseRefName mergeStateStatus
       author { login }
       baseRef { target { oid } }
-      comments(last: 100) { nodes { id url body author { login __typename } } }
+      comments(last: 100) { nodes { id url body createdAt author { login __typename } } }
       reviews(last: 100) {
         nodes { id url state body commit { oid } author { login __typename } }
       }
@@ -308,7 +310,7 @@ class Watcher:
     def fetch_checks(self) -> dict[str, Json]:
         # gh pr checks exits 8 while checks are pending and 1 when one failed.
         # Those are states, not errors: read the JSON and ignore the exit code.
-        proc = gh(["pr", "checks", str(self.pr), "-R", self.repo, "--json", "name,bucket,link,description"], allow=(0, 1, 8))
+        proc = gh(["pr", "checks", str(self.pr), "-R", self.repo, "--json", "name,bucket,link,description,completedAt"], allow=(0, 1, 8))
         if not proc.stdout.strip():
             if "no checks reported" in proc.stderr:
                 return {}
@@ -417,19 +419,32 @@ class Watcher:
         # summary names the head.
         bot_status: dict[str, str] = {}
         reviewed: list[str] = []
+        skipped: list[str] = []
         for bot in GATING_BOTS + ADVISORY_BOTS:
             own_checks = {name: c for name, c in checks.items() if bot_name(name) == bot}
             summaries = [c for c in comments if bot_name(who(c)[0]) == bot]
             own_reviews = [r for r in reviews if bot_name(who(r)[0]) == bot]
             on_head = any((r.get("commit") or {}).get("oid") == head for r in own_reviews)
             if own_checks:
-                done = all(c["bucket"] != "pending" for c in own_checks.values())
+                buckets = {c["bucket"] for c in own_checks.values()}
+                # A skipped check means automatic reviews are off: the bot has
+                # not looked at this head unless someone asked it to since.
+                skip = buckets == {"skipping"}
+                if skip:
+                    since = max(c.get("completedAt") or "" for c in own_checks.values())
+                    if any(REVIEW_REQUEST.search(c["body"]) and c.get("createdAt", "") > since for c in comments):
+                        buckets, skip = {"pending"}, False
+                if skip and not on_head:
+                    skipped.append(bot)
+                done = on_head or ("pending" not in buckets and not skip)
             else:
                 done = on_head or any(short in s["body"] for s in summaries)
             seen = bool(own_checks or summaries or own_reviews)
             if bot in ADVISORY_BOTS and own_checks:
                 desc = next(iter(own_checks.values()))
                 bot_status[bot] = f"{bot} {desc['description'] or desc['bucket']} (advisory)"
+            elif bot in skipped:
+                bot_status[bot] = f"{bot} skipped (automatic reviews off)"
             elif seen:
                 bot_status[bot] = f"{bot} {'done' if done else 'pending'}{' (advisory)' if bot in ADVISORY_BOTS else ''}"
             key = f"bot:{bot}:{head}"
@@ -486,7 +501,7 @@ class Watcher:
             if self.required
             else "",
             ", ".join(bot_status[b] for b in GATING_BOTS + ADVISORY_BOTS if b in bot_status)
-            or "no Greptile or Macroscope yet",
+            or "no review bot yet",
             f"{len(unresolved)} unresolved threads",
             f"merge state {merge_state}",
         ]
@@ -503,7 +518,11 @@ class Watcher:
             if green and self.until == "green":
                 self.reported.add(checks_key)
                 self.finish(0, [f"green on {short}: {summary}{self.behind(base, base_oid, head)}"])
-            # ready waits for Greptile or Macroscope, never for CodeRabbit.
+            # ready waits for CodeRabbit. With its automatic reviews off, it only
+            # reviews when asked, so hand back once CI is green.
+            if green and skipped and not reviewed and self.until == "ready":
+                self.reported.add(checks_key)
+                self.finish(1, [f"{', '.join(skipped)} skipped {short} because automatic reviews are off; CI is green, so comment `@coderabbitai review` and watch again"])
             if green and reviewed:
                 if unresolved:
                     self.finish(1, [f"blocked by {len(unresolved)} unresolved threads on {short}: {' '.join(unresolved)}"])

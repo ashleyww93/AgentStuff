@@ -88,6 +88,26 @@ for every comment posted on the user's behalf.
 
 Screenshots and videos help as well, when you have a way to upload them.
 
+## CodeRabbit with automatic reviews off
+
+Some repos turn off CodeRabbit's automatic reviews so it does not spend a
+review on every push while CI is still failing. You can tell when its check on
+the head finishes as skipped with "Review skipped: automatic reviews are
+disabled". In those repos:
+
+- Comment `@coderabbitai review` once every other check on the head has
+  passed. Never request a review while CI is pending or failing.
+- Each push makes a new head, and CodeRabbit skips it again. Request another
+  review once CI on the new head is green. Batch fixes into one push where you
+  can, because every review counts against the repo's allowance.
+- When CodeRabbit's changes-requested review is the only thing left blocking,
+  and each of its threads is fixed or answered with a written reason and
+  resolved, comment `@coderabbitai approve` instead of requesting another
+  review.
+
+`pr-wait --until ready` exits 1 when CodeRabbit skipped the head and CI is
+green. That is your cue to request the review, then watch again.
+
 Keep the PR at the size the user's goal needs. Review loops tend to grow a
 PR one cheap-looking fix at a time. Fix real bugs in the intended case.
 Decline the rest with a written reason, and list them as follow-ups:
