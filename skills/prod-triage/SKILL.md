@@ -34,7 +34,8 @@ and keys you do not know.
 
 1. **The triage log.** Use the log the user names, or the `log` in the
    configuration. Otherwise use your persistent memory, and create the log
-   there on the first run. If you have none of these, ask. The log says what earlier runs found, which PRs cover what,
+   there on the first run. If you have none of these, ask. The log says
+   what earlier runs found, which PRs cover what,
    which errors are known noise, and when each item should be raised again.
 2. **Open and recently merged PRs**, with `gh pr list`. An issue with an open
    PR is not new work.

@@ -72,8 +72,8 @@ and keys you do not know.
 Start the reviewers in parallel, using one strong model from each of up to
 three different providers (at least two), at high reasoning effort. If the
 user names reviewers, use those. If they do not, use the `reviewers` from the
-configuration below. In T3 Code, use `orchestrator_capabilities`
-to resolve the models, then start one `delegate_task` per model. Elsewhere,
+configuration above. In T3 Code, use `orchestrator_capabilities` to resolve
+the models, then start one `delegate_task` per model. Elsewhere,
 use the harness's subagent tools. If you cannot reach two providers, or a
 named reviewer is unavailable, tell the user rather than substituting one.
 
