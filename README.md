@@ -43,27 +43,10 @@ After that, run `update-agentstuff` (above) to pick up new or changed skills. It
 
 ## Configuration
 
-Optional. A repo can set defaults for the skills in `.agentstuff.yml` at its root, with one section per skill:
+Optional. A repo can set defaults for the skills in `.agentstuff.yml` at its root, with one section per skill. Copy [`.agentstuff.example.yml`](.agentstuff.example.yml) to start, and keep only the keys you want to set:
 
-```yaml
-babysit-pr:
-  gating_bots: [coderabbit]
-  advisory_bots: []
-  status_bots: [github-actions, vercel]
-  review_requests:
-    coderabbit: ["@coderabbitai review"]
-  approve_requests:
-    coderabbit: ["@coderabbitai approve"]
-
-council:
-  reviewers: [Claude Opus, GPT Sol]
-
-review-teammate-pr:
-  reviewers: [Claude Opus, GPT Sol, Gemini Pro]
-
-prod-triage:
-  peer: GPT Sol
-  log: docs/prod-triage-log.md
+```bash
+cp ~/.agentstuff/.agentstuff.example.yml .agentstuff.yml
 ```
 
 | Section | Key | Meaning |
