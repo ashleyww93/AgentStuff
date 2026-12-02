@@ -14,6 +14,7 @@ Ask for these by name or with the phrases below.
 | `external-reply` | "draft a reply to this" | Drafts an answer to a customer or partner. Never sends it. |
 | `modernize` | "modernize this PR" | Rebases an old PR and checks whether it still belongs. |
 | `prod-triage` | "check prod for issues" | Finds real production errors and fixes them with a peer model. |
+| `resolve-cves` | "fix the CVEs" | Applies published fixes for vulnerable packages and images, proves them, and opens a PR. Proposes patches where no fix exists. |
 | `review-teammate-pr` | "review <PR>" | Reviews a colleague's PR read-only, then comments or approves. |
 | `update-agentstuff` | `/update-agentstuff` | Pulls this repo and installs new or changed skills. |
 
@@ -60,6 +61,11 @@ cp ~/.agentstuff/.agentstuff.example.yml .agentstuff.yml
 | `review-teammate-pr` | `reviewers` | The models that review the PR. |
 | `prod-triage` | `peer` | The peer model. |
 | `prod-triage` | `log` | The triage log: a file path, or the name of a memory. |
+| `resolve-cves` | `scope` | What to scan: `packages`, `images`, or both. Default both. |
+| `resolve-cves` | `min_severity` | Lowest severity to fix. Default `low`. |
+| `resolve-cves` | `min_release_age` | Days a release must be public before it's used. Default: the package manager's setting, otherwise 7. |
+| `resolve-cves` | `split_majors` | Give each major upgrade its own PR. Default `false`. |
+| `resolve-cves` | `peer` | The model that reviews major upgrades and proposed patches. Default none. |
 
 Your own defaults go in `~/.config/agentstuff/config.yml`, in the same shape. For each key, what you say in your request wins, then the repo's file, then your own file, then the skill's default.
 
@@ -69,9 +75,10 @@ Every skill reads the repo's file from the base branch: the PR's base if the wor
 
 - [T3 Code](https://t3.codes/).
 - Git.
-- An authenticated [GitHub CLI](https://cli.github.com) (`gh`), used by `babysit-pr`, `modernize`, `prod-triage`, `review-teammate-pr`, and `leaving-pr-comments`.
+- An authenticated [GitHub CLI](https://cli.github.com) (`gh`), used by `babysit-pr`, `modernize`, `prod-triage`, `resolve-cves`, `review-teammate-pr`, and `leaving-pr-comments`.
 - For `council`, `review-teammate-pr`, and `prod-triage`: access to models from two or three different providers (for example Claude, OpenAI, and Gemini).
 - For `prod-triage`: a connection to your logs and traces, such as the Axiom connector.
+- For `resolve-cves` on images: Docker, and an image scanner such as [Trivy](https://trivy.dev), [Grype](https://github.com/anchore/grype), or Docker Scout.
 - Python 3.9 or newer on macOS or Linux, for `update-agentstuff`, and for `pr-wait` when you use `babysit-pr` outside T3 Code. Both scripts use only the standard library.
 
 ## License
