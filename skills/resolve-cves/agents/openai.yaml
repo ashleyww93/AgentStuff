@@ -1,0 +1,4 @@
+interface:
+  display_name: "Resolve CVEs"
+  short_description: "Apply published fixes for vulnerable packages and images, with proof"
+  default_prompt: "Use $resolve-cves to clear this repo's fixable vulnerabilities and open a PR."

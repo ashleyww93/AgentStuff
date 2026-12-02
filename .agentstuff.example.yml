@@ -56,3 +56,17 @@ babysit-pr:
 #   peer: GPT Sol
 #   # The triage log: a file path, or the name of a memory.
 #   log: docs/prod-triage-log.md
+
+# resolve-cves:
+#   # The values below are the defaults, except peer, which has none.
+#   # What to scan.
+#   scope: [packages, images]
+#   # Lowest severity to fix: low, moderate, high or critical.
+#   min_severity: low
+#   # Days a release must have been public before it is used. Without this,
+#   # the package manager's own setting applies, otherwise 7.
+#   min_release_age: 7
+#   # Give each major upgrade its own PR.
+#   split_majors: false
+#   # The model that reviews major upgrades and proposed patches.
+#   peer: GPT Sol
